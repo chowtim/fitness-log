@@ -617,39 +617,39 @@ function bodyFigure(side, recovery) {
   if (side === "back") {
     return `
       <svg class="body-figure" viewBox="0 0 160 260" role="img" aria-label="背面恢復圖">
-        <circle cx="80" cy="28" r="16" fill="#3a4254"/>
-        <rect x="68" y="44" width="24" height="16" rx="6" fill="#3a4254"/>
-        <path d="M48 62h64l10 28-18 8H56L38 90z" fill="${fill("上斜方肌")}"/>
-        <path d="M50 92h60v52H50z" fill="${fill("背部")}"/>
-        <path d="M34 78h16v70H34z" fill="${fill("三頭肌")}"/>
-        <path d="M110 78h16v70h-16z" fill="${fill("三頭肌")}"/>
-        <path d="M58 144h44v22H58z" fill="${fill("下背")}"/>
-        <path d="M52 166h56v28H52z" fill="${fill("臀部")}"/>
-        <path d="M40 170h14v24H40z" fill="${fill("臀部外側")}"/>
-        <path d="M106 170h14v24h-14z" fill="${fill("臀部外側")}"/>
-        <path d="M54 196h24v40H54z" fill="${fill("腿後肌群")}"/>
-        <path d="M82 196h24v40H82z" fill="${fill("腿後肌群")}"/>
-        <path d="M56 236h20v18H56z" fill="${fill("小腿")}"/>
-        <path d="M84 236h20v18H84z" fill="${fill("小腿")}"/>
+        <circle cx="80" cy="26" r="14" fill="#4b5568"/>
+        <rect x="73" y="40" width="14" height="12" rx="4" fill="#4b5568"/>
+        <path d="M52 56c8-8 48-8 56 0l8 22-16 8H60L44 78z" fill="${fill("上斜方肌")}"/>
+        <path d="M58 86h44v46H58z" fill="${fill("背部")}"/>
+        <path d="M36 70c-8 8-10 28-8 52h14c0-22 2-38 8-48z" fill="${fill("三頭肌")}"/>
+        <path d="M124 70c8 8 10 28 8 52h-14c0-22-2-38-8-48z" fill="${fill("三頭肌")}"/>
+        <path d="M62 132h36v18H62z" fill="${fill("下背")}"/>
+        <path d="M54 150h52v26H54z" fill="${fill("臀部")}"/>
+        <path d="M42 154h14v22H42z" fill="${fill("臀部外側")}"/>
+        <path d="M104 154h14v22h-14z" fill="${fill("臀部外側")}"/>
+        <path d="M56 176h22v42H56z" fill="${fill("腿後肌群")}"/>
+        <path d="M82 176h22v42H82z" fill="${fill("腿後肌群")}"/>
+        <path d="M58 218h18v28H58z" fill="${fill("小腿")}"/>
+        <path d="M84 218h18v28H84z" fill="${fill("小腿")}"/>
       </svg>`;
   }
   return `
     <svg class="body-figure" viewBox="0 0 160 260" role="img" aria-label="正面恢復圖">
-      <circle cx="80" cy="28" r="16" fill="#3a4254"/>
-      <rect x="68" y="44" width="24" height="16" rx="6" fill="#3a4254"/>
-      <path d="M46 62h20v18H46z" fill="${fill("肩部")}"/>
-      <path d="M94 62h20v18H94z" fill="${fill("肩部")}"/>
-      <path d="M54 80h52v36H54z" fill="${fill("胸部")}"/>
-      <path d="M34 78h16v70H34z" fill="${fill("二頭肌")}"/>
-      <path d="M110 78h16v70h-16z" fill="${fill("二頭肌")}"/>
-      <path d="M30 148h16v28H30z" fill="${fill("前臂")}"/>
-      <path d="M114 148h16v28h-16z" fill="${fill("前臂")}"/>
-      <path d="M60 116h40v48H60z" fill="${fill("腹肌")}"/>
-      <path d="M54 166h24v50H54z" fill="${fill("股四頭肌")}"/>
-      <path d="M82 166h24v50H82z" fill="${fill("股四頭肌")}"/>
-      <path d="M70 176h20v36H70z" fill="${fill("大腿內側")}"/>
-      <path d="M56 216h20v28H56z" fill="${fill("小腿")}"/>
-      <path d="M84 216h20v28H84z" fill="${fill("小腿")}"/>
+      <circle cx="80" cy="26" r="14" fill="#4b5568"/>
+      <rect x="73" y="40" width="14" height="12" rx="4" fill="#4b5568"/>
+      <path d="M48 56h22v16H48z" fill="${fill("肩部")}"/>
+      <path d="M90 56h22v16H90z" fill="${fill("肩部")}"/>
+      <path d="M56 72h48v32H56z" fill="${fill("胸部")}"/>
+      <path d="M36 70c-8 8-10 26-8 48h14c0-20 2-34 8-44z" fill="${fill("二頭肌")}"/>
+      <path d="M124 70c8 8 10 26 8 48h-14c0-20-2-34-8-44z" fill="${fill("二頭肌")}"/>
+      <path d="M30 118h14v30H30z" fill="${fill("前臂")}"/>
+      <path d="M116 118h14v30h-14z" fill="${fill("前臂")}"/>
+      <path d="M62 104h36v42H62z" fill="${fill("腹肌")}"/>
+      <path d="M56 148h22v48H56z" fill="${fill("股四頭肌")}"/>
+      <path d="M82 148h22v48H82z" fill="${fill("股四頭肌")}"/>
+      <path d="M72 156h16v36H72z" fill="${fill("大腿內側")}"/>
+      <path d="M58 196h18v30H58z" fill="${fill("小腿")}"/>
+      <path d="M84 196h18v30H84z" fill="${fill("小腿")}"/>
     </svg>`;
 }
 
