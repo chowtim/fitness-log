@@ -81,6 +81,82 @@ export function rangeStart(range, endISO) {
   return todayISO(date);
 }
 
+export function daysBetween(startISO, endISO) {
+  return Math.round((parseISO(endISO) - parseISO(startISO)) / 86400000);
+}
+
+export function addMonths(iso, amount) {
+  const date = parseISO(iso);
+  const day = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + amount);
+  const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, last));
+  return todayISO(date);
+}
+
+export function periodWindow(range, offset = 0, today = todayISO()) {
+  if (range === "1w") {
+    const anchor = addDays(today, offset * 7);
+    const days = weekDates(anchor);
+    return { start: days[0], end: days[6], days };
+  }
+  let end = today;
+  if (range === "1m") end = addDays(today, offset * 30);
+  else if (range === "6m") end = addMonths(today, offset * 6);
+  else end = addMonths(today, offset * 12);
+  return { start: rangeStart(range, end), end, days: null };
+}
+
+export function formatPeriodLabel(range, start, end) {
+  const startDate = parseISO(start);
+  const endDate = parseISO(end);
+  if (range === "6m" || range === "1y") {
+    return `${startDate.getFullYear()}年${startDate.getMonth() + 1}月 ～ ${endDate.getFullYear()}年${endDate.getMonth() + 1}月`;
+  }
+  if (startDate.getFullYear() === endDate.getFullYear()) {
+    return `${startDate.getFullYear()}年${startDate.getMonth() + 1}月${startDate.getDate()}日 ～ ${endDate.getMonth() + 1}月${endDate.getDate()}日`;
+  }
+  return `${startDate.getFullYear()}年${startDate.getMonth() + 1}月${startDate.getDate()}日 ～ ${endDate.getFullYear()}年${endDate.getMonth() + 1}月${endDate.getDate()}日`;
+}
+
+export function formatChartDate(iso) {
+  const date = parseISO(iso);
+  const year = String(date.getFullYear()).slice(2);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}.${month}.${day}`;
+}
+
+export function formatMonthDay(iso) {
+  const date = parseISO(iso);
+  return `${date.getMonth() + 1}/${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function formatDurationShort(totalSeconds) {
+  const seconds = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0 && minutes > 0) return `${hours}小時${minutes}分`;
+  if (hours > 0) return `${hours}小時`;
+  if (minutes > 0) return `${minutes}分`;
+  return `${seconds}秒`;
+}
+
+export function recoveryPercent(lastISO, today = todayISO()) {
+  if (!lastISO) return 100;
+  const days = Math.max(0, daysBetween(lastISO, today));
+  if (days <= 0) return 18;
+  if (days === 1) return 60;
+  return 100;
+}
+
+export function recoveryColor(percent) {
+  if (percent >= 80) return "#34d399";
+  if (percent >= 40) return "#fbbf24";
+  return "#f87171";
+}
+
 export function inRange(iso, start, end) {
   return iso >= start && iso <= end;
 }

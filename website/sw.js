@@ -1,4 +1,4 @@
-const CACHE = "jianshen-v4";
+const CACHE = "jianshen-v6";
 const FILES = [
   "./",
   "./index.html",
@@ -16,7 +16,14 @@ const FILES = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting())
+    caches.open(CACHE).then((cache) =>
+      Promise.all(FILES.map((file) =>
+        fetch(file, { cache: "reload" }).then((response) => {
+          if (!response.ok) throw new Error(`precache failed: ${file}`);
+          return cache.put(file, response);
+        })
+      ))
+    ).then(() => self.skipWaiting())
   );
 });
 
