@@ -1,20 +1,25 @@
-import { EXERCISES, MUSCLES, PRESETS, findExercise } from "./catalog.js";
+import { EXERCISES, FILTERS, MUSCLES, PRESETS, SET_TARGETS, exerciseEquipment, exerciseMuscles, findExercise } from "./catalog.js";
 import {
   DEFAULT_SETTINGS,
   addDays,
   displayToKg,
   epley1RM,
   escapeHtml,
-  isBackupPayload,
+  formatChartDate,
   formatClock,
   formatDateLong,
   formatDuration,
+  formatDurationShort,
+  formatMonthDay,
   formatNumber,
+  formatPeriodLabel,
   formatWeight,
   inRange,
   inputWeight,
   kgToDisplay,
-  rangeStart,
+  periodWindow,
+  recoveryColor,
+  recoveryPercent,
   todayISO,
   uid,
   unitLabel,
@@ -34,6 +39,7 @@ const state = {
   screen: "home",
   selectedDate: todayISO(),
   range: "1w",
+  analysisOffset: 0,
   settings: { ...DEFAULT_SETTINGS },
   workouts: [],
   bodyEntries: [],
@@ -42,10 +48,12 @@ const state = {
   session: null,
   editingId: null,
   rest: null,
-  picker: { muscle: "胸部", query: "", mode: "workout", dayIndex: 0 },
+  picker: { muscle: "胸部", filter: "", query: "", mode: "workout", dayIndex: 0 },
   planDraft: null,
   planId: null,
   notice: "",
+  bodySeries: "weight",
+  recoverySide: "front",
 };
 
 function unit() {
@@ -150,19 +158,72 @@ function setsFromPlan(item) {
   }));
 }
 
+function tabIcon(id) {
+  if (id === "workout") {
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9v6M17 9v6M4 10.5v3M20 10.5v3M7 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  }
+  if (id === "analysis") {
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18V11M12 18V7M18 18V13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  }
+  if (id === "plans") {
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="6" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="5" width="6" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="5" y="13" width="6" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="13" width="6" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
+  }
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6.5 18.5c.8-3 2.8-4.5 5.5-4.5s4.7 1.5 5.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+}
+
 function renderTabs() {
   const items = [
-    ["workout", "運動", "練"],
-    ["analysis", "分析", "析"],
-    ["plans", "課表", "課"],
-    ["profile", "個人檔案", "我"],
+    ["workout", "運動"],
+    ["analysis", "分析"],
+    ["plans", "課表"],
+    ["profile", "個人檔案"],
   ];
-  tabs.innerHTML = items.map(([id, label, mark]) => `
+  tabs.innerHTML = items.map(([id, label]) => `
     <button class="tab ${state.tab === id ? "active" : ""}" data-action="tab" data-tab="${id}" data-testid="tab-${id}">
-      <span class="mark">${mark}</span>
+      <span class="mark">${tabIcon(id)}</span>
       <span>${label}</span>
     </button>
   `).join("");
+}
+
+function muscleList(item) {
+  return exerciseMuscles(item);
+}
+
+function lastTrainedByMuscle() {
+  const map = {};
+  for (const workout of state.workouts) {
+    for (const item of workout.exercises || []) {
+      if (!(item.sets || []).some((set) => set.done)) continue;
+      for (const muscle of muscleList(exercise(item.exerciseId))) {
+        if (!map[muscle] || workout.date > map[muscle]) map[muscle] = workout.date;
+      }
+    }
+  }
+  return map;
+}
+
+function recoveryMap(today = todayISO()) {
+  const last = lastTrainedByMuscle();
+  const map = {};
+  for (const muscle of MUSCLES) {
+    if (muscle === "其他") continue;
+    map[muscle] = recoveryPercent(last[muscle], today);
+  }
+  return map;
+}
+
+function weekVolumeDays(anchor = todayISO()) {
+  const days = weekDates(anchor);
+  return days.map((iso) => ({
+    iso,
+    label: weekdayLabel(iso),
+    volume: state.workouts.filter((item) => item.date === iso).reduce((sum, item) => sum + workoutVolumeKg(item), 0),
+  }));
+}
+
+function silhouette(muscle) {
+  return `<svg class="silhouette" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="8" r="4" fill="currentColor" opacity=".85"/><path d="M12 15h12l2 14H10z" fill="currentColor" opacity=".35"/><text x="18" y="33" text-anchor="middle" font-size="7" fill="currentColor">${escapeHtml((muscle || "動").slice(0, 1))}</text></svg>`;
 }
 
 function renderRest() {
@@ -240,6 +301,41 @@ function workoutCard(workout) {
   `;
 }
 
+function homeSummaryCards() {
+  const days = weekVolumeDays(state.selectedDate);
+  const max = Math.max(1, ...days.map((item) => item.volume));
+  const recovery = recoveryMap(state.selectedDate);
+  const ranked = Object.entries(recovery).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0], "zh-Hant"));
+  const trained = ranked.filter(([, percent]) => percent < 100);
+  const shown = (trained.length ? trained : [["肩部", recovery["肩部"]], ["胸部", recovery["胸部"]], ["背部", recovery["背部"]]]).slice(0, 3);
+  return `
+    <div class="home-cards" data-testid="home-cards">
+      <section class="card home-card" data-testid="week-volume-card">
+        <div class="small muted">本週訓練量</div>
+        <div class="mini-bars">
+          ${days.map((item) => `
+            <div class="mini-bar-col">
+              <div class="mini-bar" style="height:${Math.max(3, Math.round((item.volume / max) * 42))}px"></div>
+              <span>${item.label}</span>
+            </div>
+          `).join("")}
+        </div>
+      </section>
+      <section class="card home-card" data-testid="muscle-recovery-card">
+        <div class="small muted">肌肉恢復</div>
+        <div class="recovery-mini">
+          ${shown.map(([muscle, percent]) => `
+            <div>
+              <div class="small">${escapeHtml(muscle)}</div>
+              <strong style="color:${recoveryColor(percent)}">${percent}%</strong>
+            </div>
+          `).join("")}
+        </div>
+      </section>
+    </div>
+  `;
+}
+
 function renderWorkoutHome() {
   const list = workoutsOn(state.selectedDate);
   const resume = state.session ? `
@@ -249,6 +345,7 @@ function renderWorkoutHome() {
     <div class="top"><h1>運動</h1><span class="small muted">健身紀錄</span></div>
     ${state.notice ? `<div class="notice">${escapeHtml(state.notice)}</div>` : ""}
     ${dateStrip()}
+    ${homeSummaryCards()}
     <div class="actions">
       <button class="btn primary" data-action="start-free" data-testid="start-free">自由訓練</button>
       <button class="btn" data-action="open-previous" data-testid="open-previous">載入上次紀錄</button>
@@ -279,7 +376,7 @@ function renderSession() {
         <div class="row">
           <div>
             <h3>${escapeHtml(info.name)}</h3>
-            <div class="small muted">${escapeHtml(info.muscle)}</div>
+            <div class="small muted">${escapeHtml(muscleList(info).join("、"))}</div>
           </div>
           <button class="btn smallbtn danger" data-action="remove-exercise" data-ex="${exIndex}">移除</button>
         </div>
@@ -317,12 +414,22 @@ function renderSession() {
   `;
 }
 
+function matchesFilter(item, filter) {
+  if (!filter) return true;
+  const tags = exerciseEquipment(item);
+  if (filter === "運動器材") return tags.length > 0;
+  if (filter === "運動地點") return tags.length === 0;
+  return tags.includes(filter);
+}
+
 function renderPicker() {
   const query = state.picker.query.trim();
   const list = allExercises().filter((item) => {
-    const muscleOk = query ? true : item.muscle === state.picker.muscle;
+    const muscles = muscleList(item);
+    const muscleOk = query ? true : muscles.includes(state.picker.muscle) || item.muscle === state.picker.muscle;
     const queryOk = !query || item.name.includes(query);
-    return muscleOk && queryOk;
+    const filterOk = query ? true : matchesFilter(item, state.picker.filter);
+    return muscleOk && queryOk && filterOk;
   });
   return `
     <div class="top">
@@ -332,21 +439,27 @@ function renderPicker() {
     </div>
     <div class="field">
       <label for="exercise-search">搜尋動作名稱</label>
-      <input id="exercise-search" data-testid="exercise-search" value="${escapeHtml(state.picker.query)}" placeholder="例如：臥推">
+      <input id="exercise-search" data-testid="exercise-search" value="${escapeHtml(state.picker.query)}" placeholder="例如：深蹲">
     </div>
-    <div class="chips" style="margin-top:10px;">
+    <div class="chip-label">肌肉部位 ${query ? "" : "1"}</div>
+    <div class="chips" data-testid="muscle-chips" style="margin-top:6px;">
       ${MUSCLES.map((muscle) => `
         <button class="chip ${!query && state.picker.muscle === muscle ? "active" : ""}" data-action="pick-muscle" data-muscle="${muscle}">${muscle}</button>
       `).join("")}
     </div>
-    <div class="card">
+    <div class="chips" data-testid="filter-chips">
+      ${FILTERS.map((filter) => `
+        <button class="chip ${!query && state.picker.filter === filter ? "active" : ""}" data-action="pick-filter" data-filter="${filter}">${filter}</button>
+      `).join("")}
+    </div>
+    <div class="card" data-testid="exercise-list">
       ${list.length ? list.map((item) => `
         <button class="list-btn" data-action="pick-exercise" data-id="${item.id}" data-testid="exercise-${item.id}">
           <span class="row" style="justify-content:flex-start;">
-            <span class="badge">${escapeHtml(item.muscle.slice(0, 1))}</span>
+            <span class="badge">${silhouette(muscleList(item)[0] || item.muscle)}</span>
             <span>
               <strong>${escapeHtml(item.name)}</strong>
-              <div class="small muted">${escapeHtml(item.muscle)}</div>
+              <div class="small muted">${escapeHtml(muscleList(item).join("、") || item.muscle || "")}</div>
             </span>
           </span>
         </button>
@@ -385,53 +498,84 @@ function rangeLabel(range) {
   return { "1w": "1週", "1m": "1個月", "6m": "6個月", "1y": "1年" }[range];
 }
 
-function analysisBuckets(range, start, end) {
-  const workouts = state.workouts.filter((item) => inRange(item.date, start, end));
-  if (range === "1w" || range === "1m") {
-    const days = [];
-    let cursor = start;
-    while (cursor <= end) {
-      const volume = workouts.filter((item) => item.date === cursor).reduce((sum, item) => sum + workoutVolumeKg(item), 0);
-      days.push({ label: cursor.slice(5), volume });
-      cursor = addDays(cursor, 1);
-    }
-    return days;
-  }
-  const buckets = new Map();
-  for (const workout of workouts) {
-    const key = range === "6m" ? workout.date.slice(0, 7) : workout.date.slice(0, 7);
-    buckets.set(key, (buckets.get(key) || 0) + workoutVolumeKg(workout));
-  }
-  const labels = [];
-  let cursor = start.slice(0, 7);
-  const endKey = end.slice(0, 7);
-  while (cursor <= endKey) {
-    labels.push({ label: cursor.slice(2), volume: buckets.get(cursor) || 0 });
-    const [year, month] = cursor.split("-").map(Number);
-    const next = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
-    cursor = next;
-  }
-  return labels;
+function workoutsIn(start, end) {
+  return state.workouts.filter((item) => inRange(item.date, start, end));
 }
 
-function renderAnalysis() {
-  const end = todayISO();
-  const start = rangeStart(state.range, end);
-  const workouts = state.workouts.filter((item) => inRange(item.date, start, end));
-  const total = workouts.reduce((sum, item) => sum + workoutVolumeKg(item), 0);
-  const trainedDays = new Set(workouts.map((item) => item.date)).size;
-  const average = trainedDays ? total / trainedDays : 0;
-  const buckets = analysisBuckets(state.range, start, end);
-  const max = Math.max(1, ...buckets.map((item) => item.volume));
+function volumeOn(date, workouts) {
+  return workouts.filter((item) => item.date === date).reduce((sum, item) => sum + workoutVolumeKg(item), 0);
+}
+
+function weekBuckets(start, end, workouts) {
+  const buckets = [];
+  let cursor = weekDates(start)[0];
+  while (cursor <= end) {
+    const days = weekDates(cursor);
+    const volume = days.reduce((sum, iso) => sum + (inRange(iso, start, end) ? volumeOn(iso, workouts) : 0), 0);
+    buckets.push({ start: days[0], label: formatMonthDay(days[0]), month: Number(days[0].slice(5, 7)), volume });
+    cursor = addDays(days[0], 7);
+  }
+  return buckets;
+}
+
+function analysisBuckets(range, start, end, workouts) {
+  if (range === "1w") {
+    return weekDates(start).map((iso) => ({
+      label: weekdayLabel(iso),
+      volume: volumeOn(iso, workouts),
+      show: true,
+    }));
+  }
+  const weeks = weekBuckets(start, end, workouts);
+  if (range === "1m") {
+    return weeks.map((item) => ({ ...item, show: true }));
+  }
+  if (range === "6m") {
+    let lastMonth = 0;
+    return weeks.map((item) => {
+      const show = item.month !== lastMonth;
+      lastMonth = item.month;
+      return { ...item, label: `${item.month}月`, show };
+    });
+  }
+  return weeks.map((item, index) => {
+    const month = item.month;
+    const show = month !== weeks[index - 1]?.month && [1, 4, 7, 10].includes(month);
+    return { ...item, label: `${month}月`, show };
+  });
+}
+
+function trainedWeekCount(workouts) {
+  return new Set(workouts.map((item) => weekDates(item.date)[0])).size;
+}
+
+function muscleVolumeMap(workouts) {
   const muscles = {};
   for (const workout of workouts) {
     for (const item of workout.exercises || []) {
-      const muscle = exercise(item.exerciseId).muscle;
       const volume = (item.sets || []).reduce((sum, set) => sum + (set.done ? (Number(set.weightKg) || 0) * (Number(set.reps) || 0) : 0), 0);
-      muscles[muscle] = (muscles[muscle] || 0) + volume;
+      for (const muscle of muscleList(exercise(item.exerciseId))) {
+        muscles[muscle] = (muscles[muscle] || 0) + volume;
+      }
     }
   }
-  const muscleMax = Math.max(1, ...Object.values(muscles), 1);
+  return muscles;
+}
+
+function muscleSetMap(workouts) {
+  const counts = {};
+  for (const workout of workouts) {
+    for (const item of workout.exercises || []) {
+      const done = (item.sets || []).filter((set) => set.done).length;
+      for (const muscle of muscleList(exercise(item.exerciseId))) {
+        counts[muscle] = (counts[muscle] || 0) + done;
+      }
+    }
+  }
+  return counts;
+}
+
+function bestOneRm(workouts) {
   const best = new Map();
   for (const workout of workouts) {
     for (const item of workout.exercises || []) {
@@ -442,7 +586,102 @@ function renderAnalysis() {
       }
     }
   }
-  const oneRm = [...best.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  return best;
+}
+
+function improvedStrength(currentWorkouts, previousWorkouts) {
+  const current = bestOneRm(currentWorkouts);
+  const previous = bestOneRm(previousWorkouts);
+  const lifts = [];
+  const muscles = new Set();
+  for (const [id, value] of current.entries()) {
+    const before = previous.get(id) || 0;
+    if (before > 0 && value > before + 0.05) {
+      lifts.push({ id, value, delta: value - before, sets: currentWorkouts.reduce((sum, workout) => {
+        const item = (workout.exercises || []).find((entry) => entry.exerciseId === id);
+        return sum + ((item?.sets || []).filter((set) => set.done).length);
+      }, 0) });
+      for (const muscle of muscleList(exercise(id))) muscles.add(muscle);
+    }
+  }
+  lifts.sort((a, b) => b.delta - a.delta);
+  return { muscles: [...muscles], lifts };
+}
+
+function durationIn(start, end) {
+  return workoutsIn(start, end).reduce((sum, item) => sum + (Number(item.durationSeconds) || 0), 0);
+}
+
+function bodyFigure(side, recovery) {
+  const fill = (muscle) => recoveryColor(recovery[muscle] ?? 100);
+  if (side === "back") {
+    return `
+      <svg class="body-figure" viewBox="0 0 160 260" role="img" aria-label="背面恢復圖">
+        <circle cx="80" cy="28" r="16" fill="#3a4254"/>
+        <rect x="68" y="44" width="24" height="16" rx="6" fill="#3a4254"/>
+        <path d="M48 62h64l10 28-18 8H56L38 90z" fill="${fill("上斜方肌")}"/>
+        <path d="M50 92h60v52H50z" fill="${fill("背部")}"/>
+        <path d="M34 78h16v70H34z" fill="${fill("三頭肌")}"/>
+        <path d="M110 78h16v70h-16z" fill="${fill("三頭肌")}"/>
+        <path d="M58 144h44v22H58z" fill="${fill("下背")}"/>
+        <path d="M52 166h56v28H52z" fill="${fill("臀部")}"/>
+        <path d="M40 170h14v24H40z" fill="${fill("臀部外側")}"/>
+        <path d="M106 170h14v24h-14z" fill="${fill("臀部外側")}"/>
+        <path d="M54 196h24v40H54z" fill="${fill("腿後肌群")}"/>
+        <path d="M82 196h24v40H82z" fill="${fill("腿後肌群")}"/>
+        <path d="M56 236h20v18H56z" fill="${fill("小腿")}"/>
+        <path d="M84 236h20v18H84z" fill="${fill("小腿")}"/>
+      </svg>`;
+  }
+  return `
+    <svg class="body-figure" viewBox="0 0 160 260" role="img" aria-label="正面恢復圖">
+      <circle cx="80" cy="28" r="16" fill="#3a4254"/>
+      <rect x="68" y="44" width="24" height="16" rx="6" fill="#3a4254"/>
+      <path d="M46 62h20v18H46z" fill="${fill("肩部")}"/>
+      <path d="M94 62h20v18H94z" fill="${fill("肩部")}"/>
+      <path d="M54 80h52v36H54z" fill="${fill("胸部")}"/>
+      <path d="M34 78h16v70H34z" fill="${fill("二頭肌")}"/>
+      <path d="M110 78h16v70h-16z" fill="${fill("二頭肌")}"/>
+      <path d="M30 148h16v28H30z" fill="${fill("前臂")}"/>
+      <path d="M114 148h16v28h-16z" fill="${fill("前臂")}"/>
+      <path d="M60 116h40v48H60z" fill="${fill("腹肌")}"/>
+      <path d="M54 166h24v50H54z" fill="${fill("股四頭肌")}"/>
+      <path d="M82 166h24v50H82z" fill="${fill("股四頭肌")}"/>
+      <path d="M70 176h20v36H70z" fill="${fill("大腿內側")}"/>
+      <path d="M56 216h20v28H56z" fill="${fill("小腿")}"/>
+      <path d="M84 216h20v28H84z" fill="${fill("小腿")}"/>
+    </svg>`;
+}
+
+function renderAnalysis() {
+  const window = periodWindow(state.range, state.analysisOffset);
+  const { start, end } = window;
+  const previous = periodWindow(state.range, state.analysisOffset - 1);
+  const workouts = workoutsIn(start, end);
+  const previousWorkouts = workoutsIn(previous.start, previous.end);
+  const total = workouts.reduce((sum, item) => sum + workoutVolumeKg(item), 0);
+  const trainedDays = new Set(workouts.map((item) => item.date)).size;
+  const trainedWeeks = trainedWeekCount(workouts);
+  const average = state.range === "1w"
+    ? (trainedDays ? total / trainedDays : 0)
+    : (trainedWeeks ? total / trainedWeeks : 0);
+  const title = state.range === "1w" ? "每日平均訓練量" : "每週平均訓練量";
+  const buckets = analysisBuckets(state.range, start, end, workouts);
+  const max = Math.max(1, ...buckets.map((item) => item.volume));
+  const muscles = muscleVolumeMap(workouts);
+  const muscleMax = Math.max(1, ...Object.values(muscles), 1);
+  const recovery = recoveryMap(todayISO());
+  const setCounts = muscleSetMap(workouts);
+  const strength = improvedStrength(workouts, previousWorkouts);
+  const thisWeek = weekDates(todayISO());
+  const lastWeek = weekDates(addDays(thisWeek[0], -1));
+  const thisDuration = durationIn(thisWeek[0], thisWeek[6]);
+  const lastDuration = durationIn(lastWeek[0], lastWeek[6]);
+  const durationChange = lastDuration ? Math.round(((thisDuration - lastDuration) / lastDuration) * 100) : null;
+  const durationMax = Math.max(1, thisDuration, lastDuration);
+  const frontMuscles = ["肩部", "胸部", "二頭肌"];
+  const backMuscles = ["上斜方肌", "背部", "三頭肌"];
+  const sideMuscles = state.recoverySide === "back" ? backMuscles : frontMuscles;
 
   return `
     <div class="top"><h1>分析</h1></div>
@@ -451,25 +690,26 @@ function renderAnalysis() {
         <button class="chip ${state.range === range ? "active" : ""}" data-action="range" data-range="${range}">${rangeLabel(range)}</button>
       `).join("")}
     </div>
-    <div class="card">
-      <div class="small muted">有訓練日平均訓練量</div>
+    <div class="card analysis-swipe" data-swipe-analysis data-testid="analysis-period">
+      <div class="row">
+        <button class="btn smallbtn" data-action="analysis-shift" data-dir="-1">上一期</button>
+        <button class="btn smallbtn" data-action="analysis-shift" data-dir="1" ${state.analysisOffset >= 0 ? "disabled" : ""}>下一期</button>
+      </div>
+      <div class="small muted" style="margin-top:10px;" data-testid="analysis-title">${title}</div>
       <div style="font-size:32px;font-weight:700;margin:6px 0;" data-testid="analysis-average">${formatNumber(kgToDisplay(average, unit()))} ${unitLabel(unit())}</div>
-      <div class="small muted">${escapeHtml(start)} ～ ${escapeHtml(end)}</div>
+      <div class="small muted" data-testid="analysis-period-label">${escapeHtml(formatPeriodLabel(state.range, start, end))}</div>
       <div class="bars" data-testid="analysis-chart">
-        ${buckets.map((item, index) => {
-          const step = Math.max(1, Math.ceil(buckets.length / 6));
-          const show = buckets.length <= 8 || index === 0 || index === buckets.length - 1 || index % step === 0;
-          return `
+        ${buckets.map((item) => `
           <div class="bar-col">
             <div class="bar" style="height:${Math.max(2, Math.round((item.volume / max) * 110))}px"></div>
-            <span>${show ? escapeHtml(item.label) : ""}</span>
-          </div>`;
-        }).join("")}
+            <span>${item.show ? escapeHtml(item.label) : ""}</span>
+          </div>
+        `).join("")}
       </div>
     </div>
     <div class="card">
       <div class="row"><strong>肌肉訓練量</strong><span class="small muted">${unitLabel(unit())}</span></div>
-      ${MUSCLES.map((muscle) => {
+      ${MUSCLES.filter((muscle) => muscle !== "其他").map((muscle) => {
         const volume = muscles[muscle] || 0;
         return `
           <div class="muscle-row">
@@ -484,15 +724,73 @@ function renderAnalysis() {
         <strong data-testid="analysis-total">${formatNumber(kgToDisplay(total, unit()))} ${unitLabel(unit())}</strong>
       </div>
     </div>
-    <div class="card">
-      <h3>估計 1RM</h3>
-      <p class="small muted" style="margin:6px 0 8px;">用 Epley 公式：重量 × (1 + 次數 / 30)。只計算已完成的組。</p>
-      ${oneRm.length ? oneRm.map(([id, value]) => `
-        <div class="row history-item">
-          <span>${escapeHtml(exercise(id).name)}</span>
-          <strong>${formatWeight(value, unit())}</strong>
+    <div class="card" data-testid="recovery-block">
+      <h3>從已恢復的肌群開始訓練吧！</h3>
+      <p class="small muted" style="margin:8px 0;">什麼是肌肉恢復度？依距離上次訓練的日數估算，兩天後視為完全恢復。</p>
+      <div class="seg" style="margin:10px 0;">
+        <button class="btn ${state.recoverySide === "front" ? "active" : ""}" data-action="recovery-side" data-side="front">正面</button>
+        <button class="btn ${state.recoverySide === "back" ? "active" : ""}" data-action="recovery-side" data-side="back">背面</button>
+      </div>
+      <div class="recovery-map">
+        <div class="recovery-side">
+          ${sideMuscles.map((muscle) => `
+            <div>
+              <div class="small">${muscle}</div>
+              <strong style="color:${recoveryColor(recovery[muscle])}">${recovery[muscle]}%</strong>
+            </div>
+          `).join("")}
         </div>
-      `).join("") : `<div class="empty">這個期間還沒有可估算的組數。</div>`}
+        ${bodyFigure(state.recoverySide, recovery)}
+      </div>
+    </div>
+    <div class="card" data-testid="set-targets">
+      <h3>完成各部位的目標組數。</h3>
+      <div class="target-grid">
+        ${Object.entries(SET_TARGETS).map(([muscle, target]) => {
+          const done = setCounts[muscle] || 0;
+          const ratio = Math.min(1, done / target);
+          return `
+            <div class="target-item">
+              <div class="ring" style="--p:${Math.round(ratio * 100)}">
+                <span>${silhouette(muscle)}</span>
+              </div>
+              <div class="small">${muscle}</div>
+              <div class="small muted">${done} / ${target} 組數</div>
+            </div>`;
+        }).join("")}
+      </div>
+    </div>
+    <div class="card" data-testid="strength-card">
+      ${strength.muscles.length ? `
+        <h3>${escapeHtml(strength.muscles.join(", "))} 肌力變強了。</h3>
+        <p class="small muted" style="margin:6px 0 8px;">查看你的 1RM 紀錄。</p>
+        ${strength.lifts.slice(0, 8).map((item) => `
+          <div class="row history-item">
+            <span>${escapeHtml(exercise(item.id).name)}</span>
+            <strong>↑${formatWeight(item.delta, unit())}</strong>
+            <span class="small muted">${item.sets} 組數</span>
+          </div>
+        `).join("")}
+      ` : `
+        <h3>肌力變化</h3>
+        <div class="empty">這個期間還沒有比上一期更高的 1RM 紀錄。</div>
+      `}
+    </div>
+    <div class="card" data-testid="duration-card">
+      <h3>總運動時間比上週</h3>
+      <div style="font-size:22px;font-weight:700;margin:8px 0;color:${durationChange == null ? "var(--muted)" : durationChange < 0 ? "#60a5fa" : "var(--good)"}">
+        ${durationChange == null ? "上週還沒有訓練時長可比較。" : `${durationChange < 0 ? "減少了" : durationChange > 0 ? "增加了" : "持平"} ${Math.abs(durationChange)}%`}
+      </div>
+      <div class="duration-row">
+        <span>${formatDurationShort(thisDuration)}</span>
+        <span class="small muted">本週</span>
+      </div>
+      <div class="track"><i style="width:${Math.round((thisDuration / durationMax) * 100)}%"></i></div>
+      <div class="duration-row" style="margin-top:10px;">
+        <span>${formatDurationShort(lastDuration)}</span>
+        <span class="small muted">上週</span>
+      </div>
+      <div class="track"><i style="width:${Math.round((lastDuration / durationMax) * 100)}%;background:#64748b"></i></div>
     </div>
   `;
 }
@@ -599,27 +897,64 @@ function renderPlanEditor() {
   `;
 }
 
+function seriesValue(entry, series) {
+  if (series === "fat") return entry.bodyFatPercent == null ? null : Number(entry.bodyFatPercent);
+  if (series === "muscle") return entry.skeletalMuscleKg == null ? null : kgToDisplay(entry.skeletalMuscleKg, unit());
+  return Number(entry.weightKg) > 0 ? kgToDisplay(entry.weightKg, unit()) : null;
+}
+
+function seriesLabel(series) {
+  if (series === "fat") return "體脂率";
+  if (series === "muscle") return "骨骼肌量";
+  return "體重";
+}
+
+function seriesUnit(series) {
+  return series === "fat" ? "%" : unitLabel(unit());
+}
+
 function bodyChart() {
+  const series = state.bodySeries;
   const points = [...state.bodyEntries]
-    .filter((item) => Number(item.weightKg) > 0)
+    .map((item) => ({ ...item, value: seriesValue(item, series) }))
+    .filter((item) => item.value != null && Number.isFinite(item.value))
     .sort((a, b) => a.date.localeCompare(b.date));
   if (points.length < 2) {
-    return `<div class="empty">至少兩筆體重紀錄後，才會顯示趨勢。</div>`;
+    return `<div class="empty">至少兩筆${seriesLabel(series)}紀錄後，才會顯示趨勢。</div>`;
   }
-  const values = points.map((item) => kgToDisplay(item.weightKg, unit()));
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  const values = points.map((item) => item.value);
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  const pad = Math.max(1, (rawMax - rawMin) * 0.2);
+  const min = Math.max(0, rawMin - pad);
+  const max = rawMax + pad;
   const span = Math.max(0.1, max - min);
+  const left = 36;
+  const right = 300;
+  const top = 16;
+  const bottom = 132;
   const coords = values.map((value, index) => {
-    const x = (index / (values.length - 1)) * 300;
-    const y = 120 - ((value - min) / span) * 100;
+    const x = left + (index / (values.length - 1)) * (right - left);
+    const y = bottom - ((value - min) / span) * (bottom - top);
     return `${x},${y}`;
   }).join(" ");
+  const yTicks = [max, (max + min) / 2, min];
   return `
-    <svg class="chart" viewBox="0 0 300 140" role="img" aria-label="體重趨勢">
+    <svg class="chart" viewBox="0 0 320 168" role="img" aria-label="${seriesLabel(series)}趨勢" data-testid="body-chart">
+      ${yTicks.map((tick) => {
+        const y = bottom - ((tick - min) / span) * (bottom - top);
+        return `<text x="4" y="${y + 4}" fill="#93a0b8" font-size="10">${formatNumber(tick)}</text>
+          <line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="#2a3346" stroke-width="1"/>`;
+      }).join("")}
       <polyline fill="none" stroke="#3b82f6" stroke-width="3" points="${coords}"></polyline>
+      ${points.map((item, index) => {
+        const x = left + (index / (points.length - 1)) * (right - left);
+        const y = bottom - ((item.value - min) / span) * (bottom - top);
+        return `<circle cx="${x}" cy="${y}" r="3.5" fill="#3b82f6"/>`;
+      }).join("")}
+      <text x="${left}" y="158" fill="#93a0b8" font-size="10" data-testid="chart-x-start">${formatChartDate(points[0].date)}</text>
+      <text x="${right}" y="158" fill="#93a0b8" font-size="10" text-anchor="end" data-testid="chart-x-end">${formatChartDate(points[points.length - 1].date)}</text>
     </svg>
-    <div class="row small muted"><span>${formatNumber(min)} ${unitLabel(unit())}</span><span>${formatNumber(max)} ${unitLabel(unit())}</span></div>
   `;
 }
 
@@ -630,15 +965,19 @@ function renderProfile() {
     <div class="top"><h1>個人檔案</h1></div>
     ${state.notice ? `<div class="notice">${escapeHtml(state.notice)}</div>` : ""}
     <div class="card">
-      <div class="row">
-        <div>
-          <div class="small muted">最近體重</div>
-          <div style="font-size:28px;font-weight:700;" data-testid="latest-body-weight">${latest ? formatWeight(latest.weightKg, unit()) : "—"}</div>
-        </div>
-        <div>
-          <div class="small muted">體脂</div>
-          <div style="font-size:28px;font-weight:700;" data-testid="latest-body-fat">${latest?.bodyFatPercent == null ? "—" : `${formatNumber(latest.bodyFatPercent)}%`}</div>
-        </div>
+      <div class="metrics">
+        <button class="metric ${state.bodySeries === "weight" ? "active" : ""}" data-action="body-series" data-series="weight">
+          <div class="small muted">體重</div>
+          <div class="metric-value" data-testid="latest-body-weight">${latest ? formatWeight(latest.weightKg, unit()) : "—"}</div>
+        </button>
+        <button class="metric ${state.bodySeries === "muscle" ? "active" : ""}" data-action="body-series" data-series="muscle">
+          <div class="small muted">骨骼肌量</div>
+          <div class="metric-value" data-testid="latest-skeletal-muscle">${latest?.skeletalMuscleKg == null ? "—" : formatWeight(latest.skeletalMuscleKg, unit())}</div>
+        </button>
+        <button class="metric ${state.bodySeries === "fat" ? "active" : ""}" data-action="body-series" data-series="fat">
+          <div class="small muted">體脂率</div>
+          <div class="metric-value" data-testid="latest-body-fat">${latest?.bodyFatPercent == null ? "—" : `${formatNumber(latest.bodyFatPercent)}%`}</div>
+        </button>
       </div>
       ${bodyChart()}
     </div>
@@ -653,7 +992,11 @@ function renderProfile() {
         <input id="body-weight" data-testid="body-weight" inputmode="decimal" placeholder="例如 70.8">
       </div>
       <div class="field">
-        <label for="body-fat">體脂 %</label>
+        <label for="body-muscle">骨骼肌量 (${unitLabel(unit())})</label>
+        <input id="body-muscle" data-testid="body-muscle" inputmode="decimal" placeholder="例如 32.4">
+      </div>
+      <div class="field">
+        <label for="body-fat">體脂率 %</label>
         <input id="body-fat" data-testid="body-fat" inputmode="decimal" placeholder="例如 22.3">
       </div>
       <button class="btn primary" type="submit" data-testid="save-body">儲存身體紀錄</button>
@@ -664,7 +1007,7 @@ function renderProfile() {
         <div class="history-item row">
           <div>
             <strong>${escapeHtml(item.date)}</strong>
-            <div class="small muted">${formatWeight(item.weightKg, unit())}${item.bodyFatPercent == null ? "" : ` · 體脂 ${formatNumber(item.bodyFatPercent)}%`}</div>
+            <div class="small muted">${formatWeight(item.weightKg, unit())}${item.skeletalMuscleKg == null ? "" : ` · 骨骼肌量 ${formatWeight(item.skeletalMuscleKg, unit())}`}${item.bodyFatPercent == null ? "" : ` · 體脂率 ${formatNumber(item.bodyFatPercent)}%`}</div>
           </div>
           <button class="btn smallbtn danger" data-action="delete-body" data-id="${item.id}">刪除</button>
         </div>
@@ -709,6 +1052,32 @@ function render() {
   }
   screen.innerHTML = html;
   renderRest();
+  bindAnalysisSwipe();
+}
+
+function bindAnalysisSwipe() {
+  const block = document.querySelector("[data-swipe-analysis]");
+  if (!block) return;
+  let startX = 0;
+  let startY = 0;
+  block.addEventListener("pointerdown", (event) => {
+    startX = event.clientX;
+    startY = event.clientY;
+  });
+  block.addEventListener("pointerup", (event) => {
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return;
+    if (dx > 0) {
+      state.analysisOffset -= 1;
+      render();
+      return;
+    }
+    if (state.analysisOffset < 0) {
+      state.analysisOffset += 1;
+      render();
+    }
+  });
 }
 
 function updateSessionStats() {
@@ -859,15 +1228,21 @@ async function onClick(event) {
     render();
     return;
   }
+  if (action === "pick-filter") {
+    state.picker.filter = state.picker.filter === target.dataset.filter ? "" : target.dataset.filter;
+    state.picker.query = "";
+    render();
+    return;
+  }
   if (action === "pick-exercise") {
     await addExerciseToTarget(target.dataset.id);
     return;
   }
   if (action === "add-custom") {
     const name = document.querySelector("#custom-name")?.value.trim();
-    const muscle = document.querySelector("#custom-muscle")?.value || "全身";
+    const muscle = document.querySelector("#custom-muscle")?.value || "其他";
     if (!name) return;
-    const item = { id: `custom-${uid()}`, name, muscle };
+    const item = { id: `custom-${uid()}`, name, muscle, muscles: [muscle], equipment: [] };
     await put("customExercises", item);
     state.customExercises.push(item);
     await addExerciseToTarget(item.id);
@@ -977,6 +1352,24 @@ async function onClick(event) {
   }
   if (action === "range") {
     state.range = target.dataset.range;
+    state.analysisOffset = 0;
+    render();
+    return;
+  }
+  if (action === "analysis-shift") {
+    const next = state.analysisOffset + Number(target.dataset.dir);
+    if (next > 0) return;
+    state.analysisOffset = next;
+    render();
+    return;
+  }
+  if (action === "recovery-side") {
+    state.recoverySide = target.dataset.side === "back" ? "back" : "front";
+    render();
+    return;
+  }
+  if (action === "body-series") {
+    state.bodySeries = target.dataset.series === "muscle" || target.dataset.series === "fat" ? target.dataset.series : "weight";
     render();
     return;
   }
@@ -1236,16 +1629,19 @@ async function onSubmit(event) {
   event.preventDefault();
   const date = document.querySelector("#body-date")?.value;
   const weight = Number(document.querySelector("#body-weight")?.value);
+  const muscleRaw = document.querySelector("#body-muscle")?.value;
   const fatRaw = document.querySelector("#body-fat")?.value;
   if (!date || !Number.isFinite(weight) || weight <= 0) {
     state.notice = "請填寫日期和體重。";
     render();
     return;
   }
+  const muscleValue = muscleRaw === "" || muscleRaw == null ? null : Number(muscleRaw);
   const entry = {
     id: uid(),
     date,
     weightKg: displayToKg(weight, unit()),
+    skeletalMuscleKg: muscleValue == null || !Number.isFinite(muscleValue) || muscleValue <= 0 ? null : displayToKg(muscleValue, unit()),
     bodyFatPercent: fatRaw === "" || fatRaw == null ? null : Number(fatRaw),
   };
   await put("bodyEntries", entry);
