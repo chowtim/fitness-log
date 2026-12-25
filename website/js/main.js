@@ -1,4 +1,4 @@
-import { EXERCISES, FILTERS, MUSCLES, PRESETS, SET_TARGETS, exerciseEquipment, exerciseMuscles, findExercise } from "./catalog.js";
+import { EXERCISES, FILTERS, MUSCLES, PRESETS, SET_TARGETS, canonicalExerciseId, exerciseEquipment, exerciseMuscles, findExercise } from "./catalog.js";
 import {
   DEFAULT_SETTINGS,
   addDays,
@@ -89,9 +89,10 @@ function elapsedSeconds(session) {
 }
 
 function lastSetFor(exerciseId) {
+  const key = canonicalExerciseId(exerciseId);
   for (const workout of sortedWorkouts()) {
     for (const item of workout.exercises || []) {
-      if (item.exerciseId !== exerciseId) continue;
+      if (canonicalExerciseId(item.exerciseId) !== key) continue;
       const done = [...(item.sets || [])].reverse().find((set) => set.done) || item.sets?.[item.sets.length - 1];
       if (done) return done;
     }
@@ -582,7 +583,8 @@ function bestOneRm(workouts) {
       for (const set of item.sets || []) {
         if (!set.done) continue;
         const estimate = epley1RM(set.weightKg, set.reps);
-        if (estimate > (best.get(item.exerciseId) || 0)) best.set(item.exerciseId, estimate);
+        const key = canonicalExerciseId(item.exerciseId);
+        if (estimate > (best.get(key) || 0)) best.set(key, estimate);
       }
     }
   }
@@ -598,8 +600,9 @@ function improvedStrength(currentWorkouts, previousWorkouts) {
     const before = previous.get(id) || 0;
     if (before > 0 && value > before + 0.05) {
       lifts.push({ id, value, delta: value - before, sets: currentWorkouts.reduce((sum, workout) => {
-        const item = (workout.exercises || []).find((entry) => entry.exerciseId === id);
-        return sum + ((item?.sets || []).filter((set) => set.done).length);
+        return sum + (workout.exercises || [])
+          .filter((entry) => canonicalExerciseId(entry.exerciseId) === id)
+          .reduce((inner, entry) => inner + (entry.sets || []).filter((set) => set.done).length, 0);
       }, 0) });
       for (const muscle of muscleList(exercise(id))) muscles.add(muscle);
     }

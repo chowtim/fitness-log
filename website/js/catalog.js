@@ -642,13 +642,12 @@ export const LEGACY_IDS = {
   "machine-shoulder": "ex-179",
   "lateral-raise": "ex-177",
   "front-raise": "ex-191",
-  "rear-delt": "ex-187",
+  "rear-delt": "ex-199",
   "squat": "ex-282",
-  "front-squat": "ex-353",
   "leg-press": "ex-276",
   "lunge": "ex-280",
   "bulgarian": "ex-284",
-  "leg-extension": "ex-384",
+  "leg-extension": "ex-377",
   "leg-curl": "ex-392",
   "rdl": "ex-286",
   "calf-raise": "ex-533",
@@ -669,11 +668,22 @@ export const LEGACY_IDS = {
   "hanging-leg-raise": "ex-479",
   "hip-thrust": "ex-297",
   "glute-bridge": "ex-313",
-  "glute-kickback": "ex-450",
-  "burpee": "ex-042",
   "kettlebell-swing": "ex-316",
   "jumping-jack": "ex-232",
   "farmer-carry": "ex-339"
+};
+
+export const LEGACY_EXERCISES = [
+  { id: "front-squat", name: "前蹲", muscle: "股四頭肌", muscles: ["股四頭肌", "臀部"], equipment: [] },
+  { id: "glute-kickback", name: "後踢", muscle: "臀部", muscles: ["臀部"], equipment: [] },
+  { id: "burpee", name: "波比", muscle: "其他", muscles: ["其他"], equipment: [] },
+];
+
+const LEGACY_MUSCLES = {
+  "腿部": ["股四頭肌"],
+  "手臂": ["二頭肌", "三頭肌"],
+  "核心": ["腹肌"],
+  "全身": ["其他"],
 };
 
 export const PRESETS = [
@@ -1043,7 +1053,7 @@ export const PRESETS = [
         "name": "下肢 B",
         "items": [
           {
-            "exerciseId": "ex-353",
+            "exerciseId": "front-squat",
             "sets": 4,
             "reps": 6
           },
@@ -1058,7 +1068,7 @@ export const PRESETS = [
             "reps": 10
           },
           {
-            "exerciseId": "ex-384",
+            "exerciseId": "ex-377",
             "sets": 3,
             "reps": 12
           },
@@ -1144,7 +1154,7 @@ export const PRESETS = [
             "reps": 10
           },
           {
-            "exerciseId": "ex-042",
+            "exerciseId": "burpee",
             "sets": 3,
             "reps": 10
           },
@@ -1161,8 +1171,8 @@ export const PRESETS = [
 
 export function exerciseMuscles(item) {
   if (!item) return [];
-  if (Array.isArray(item.muscles) && item.muscles.length) return item.muscles;
-  return item.muscle ? [item.muscle] : [];
+  const raw = Array.isArray(item.muscles) && item.muscles.length ? item.muscles : (item.muscle ? [item.muscle] : []);
+  return [...new Set(raw.flatMap((muscle) => LEGACY_MUSCLES[muscle] || [muscle]))];
 }
 
 export function inferEquipment(name) {
@@ -1183,8 +1193,14 @@ export function exerciseEquipment(item) {
   return inferEquipment(item?.name);
 }
 
+export function canonicalExerciseId(id) {
+  return LEGACY_IDS[id] || id;
+}
+
 export function findExercise(id, customExercises = []) {
-  const resolved = LEGACY_IDS[id] || id;
+  const preserved = LEGACY_EXERCISES.find((item) => item.id === id);
+  if (preserved) return preserved;
+  const resolved = canonicalExerciseId(id);
   return EXERCISES.find((item) => item.id === resolved)
     || customExercises.find((item) => item.id === id)
     || { id, name: "已移除的動作", muscle: "其他", muscles: ["其他"], equipment: [] };
