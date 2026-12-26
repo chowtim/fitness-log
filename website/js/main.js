@@ -51,7 +51,7 @@ const state = {
   session: null,
   editingId: null,
   rest: null,
-  picker: { muscle: "胸部", filter: "", query: "", mode: "workout", dayIndex: 0 },
+  picker: { muscle: "胸部", musclePicked: false, filter: "", query: "", mode: "workout", dayIndex: 0 },
   planDraft: null,
   planId: null,
   notice: "",
@@ -427,15 +427,24 @@ function matchesFilter(item, filter) {
   return exerciseCategories(item).includes(filter);
 }
 
+const TRAINING_FILTERS = new Set(["爆發力", "核心", "伸展", "有氧"]);
+
 function pickerQuery() {
   return state.picker.query.trim();
 }
 
+function pickerMuscleApplies() {
+  if (pickerQuery()) return false;
+  if (TRAINING_FILTERS.has(state.picker.filter) && !state.picker.musclePicked) return false;
+  return true;
+}
+
 function filteredPickerExercises() {
   const query = pickerQuery();
+  const muscleApplies = pickerMuscleApplies();
   return allExercises().filter((item) => {
     const muscles = muscleList(item);
-    const muscleOk = query ? true : muscles.includes(state.picker.muscle) || item.muscle === state.picker.muscle;
+    const muscleOk = !muscleApplies || muscles.includes(state.picker.muscle) || item.muscle === state.picker.muscle;
     const queryOk = !query || item.name.includes(query);
     const filterOk = query ? true : matchesFilter(item, state.picker.filter);
     return muscleOk && queryOk && filterOk;
@@ -462,7 +471,7 @@ function refreshPickerResults() {
   const label = document.querySelector(".chip-label");
   if (label) label.textContent = query ? "肌肉部位" : "肌肉部位 1";
   for (const button of document.querySelectorAll("[data-testid=muscle-chips] .chip")) {
-    button.classList.toggle("active", !query && state.picker.muscle === button.dataset.muscle);
+    button.classList.toggle("active", pickerMuscleApplies() && state.picker.muscle === button.dataset.muscle);
   }
   for (const button of document.querySelectorAll("[data-testid=filter-chips] .chip")) {
     button.classList.toggle("active", !query && state.picker.filter === button.dataset.filter);
@@ -497,7 +506,7 @@ function renderPicker() {
     <div class="chip-label">肌肉部位 ${query ? "" : "1"}</div>
     <div class="chips" data-testid="muscle-chips" style="margin-top:6px;">
       ${MUSCLES.map((muscle) => `
-        <button class="chip ${!query && state.picker.muscle === muscle ? "active" : ""}" data-action="pick-muscle" data-muscle="${muscle}">${muscle}</button>
+        <button class="chip ${pickerMuscleApplies() && state.picker.muscle === muscle ? "active" : ""}" data-action="pick-muscle" data-muscle="${muscle}">${muscle}</button>
       `).join("")}
     </div>
     <div class="chips" data-testid="filter-chips">
@@ -1265,6 +1274,7 @@ async function onClick(event) {
   if (action === "open-picker") {
     state.picker.mode = target.dataset.mode || "workout";
     state.picker.query = "";
+    state.picker.musclePicked = false;
     state.screen = "picker";
     render();
     return;
@@ -1276,6 +1286,7 @@ async function onClick(event) {
   }
   if (action === "pick-muscle") {
     state.picker.muscle = target.dataset.muscle;
+    state.picker.musclePicked = true;
     state.picker.query = "";
     render();
     return;
@@ -1283,6 +1294,7 @@ async function onClick(event) {
   if (action === "pick-filter") {
     state.picker.filter = state.picker.filter === target.dataset.filter ? "" : target.dataset.filter;
     state.picker.query = "";
+    if (TRAINING_FILTERS.has(state.picker.filter)) state.picker.musclePicked = false;
     render();
     return;
   }
@@ -1506,6 +1518,7 @@ async function onClick(event) {
     state.picker.mode = "plan";
     state.picker.dayIndex = Number(target.dataset.day);
     state.picker.query = "";
+    state.picker.musclePicked = false;
     state.screen = "picker";
     render();
     return;
