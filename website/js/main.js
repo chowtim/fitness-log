@@ -476,6 +476,11 @@ function applyPickerSearch(value) {
   refreshPickerResults();
 }
 
+function confirmReplaceActiveSession() {
+  if (!state.session) return true;
+  return confirm("目前有未完成的訓練。要放棄它再繼續嗎？");
+}
+
 function renderPicker() {
   const query = pickerQuery();
   const list = filteredPickerExercises();
@@ -1209,6 +1214,7 @@ async function onClick(event) {
     return;
   }
   if (action === "start-free") {
+    if (!confirmReplaceActiveSession()) return;
     state.session = newSession("自由訓練");
     state.editingId = null;
     state.screen = "session";
@@ -1241,6 +1247,7 @@ async function onClick(event) {
   if (action === "load-previous") {
     const workout = state.workouts.find((item) => item.id === target.dataset.id);
     if (!workout) return;
+    if (!confirmReplaceActiveSession()) return;
     state.session = newSession(workout.name, (workout.exercises || []).map((item) => ({
       exerciseId: item.exerciseId,
       sets: (item.sets || []).map((set) => ({
@@ -1348,6 +1355,7 @@ async function onClick(event) {
   if (action === "edit-workout") {
     const workout = state.workouts.find((item) => item.id === target.dataset.id);
     if (!workout) return;
+    if (!confirmReplaceActiveSession()) return;
     state.session = {
       id: workout.id,
       date: workout.date,
@@ -1528,6 +1536,7 @@ async function onClick(event) {
     const plan = state.plans.find((item) => item.id === target.dataset.id);
     const day = plan?.days?.[Number(target.dataset.day)];
     if (!day) return;
+    if (!confirmReplaceActiveSession()) return;
     state.session = newSession(`${plan.name} · ${day.name}`, day.items.map((item) => ({
       exerciseId: item.exerciseId,
       sets: setsFromPlan(item),
