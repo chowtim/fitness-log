@@ -33,6 +33,7 @@ import { getAll, getOne, put, remove, replaceAll } from "./store.js";
 const screen = document.querySelector("#screen");
 const tabs = document.querySelector("#tabs");
 const restBox = document.querySelector("#rest");
+let renderedNav = "";
 
 const state = {
   tab: "workout",
@@ -1056,6 +1057,11 @@ function render() {
   screen.innerHTML = html;
   renderRest();
   bindAnalysisSwipe();
+  const nav = `${state.tab}:${state.screen}`;
+  if (nav !== renderedNav) {
+    renderedNav = nav;
+    window.scrollTo(0, 0);
+  }
 }
 
 function bindAnalysisSwipe() {

@@ -50,7 +50,11 @@ button {
 }
 
 #screen {
-  padding: 16px 16px calc(var(--tab) + 96px);
+  padding:
+    calc(16px + env(safe-area-inset-top))
+    calc(16px + env(safe-area-inset-right))
+    calc(var(--tab) + 96px + env(safe-area-inset-bottom))
+    calc(16px + env(safe-area-inset-left));
 }
 
 #tabs {
@@ -62,7 +66,11 @@ button {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+  padding:
+    8px
+    calc(10px + env(safe-area-inset-right))
+    calc(10px + env(safe-area-inset-bottom))
+    calc(10px + env(safe-area-inset-left));
   background: rgba(10, 13, 20, 0.94);
   border-top: 1px solid var(--line);
   backdrop-filter: blur(12px);
@@ -312,7 +320,7 @@ input, select {
 #rest {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--tab) + 8px);
+  bottom: calc(var(--tab) + 8px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: min(398px, calc(100% - 24px));
   background: #10182a;
