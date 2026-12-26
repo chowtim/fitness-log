@@ -1,4 +1,4 @@
-import { EXERCISES, FILTERS, MUSCLES, PICKER_PARTS, PRESETS, SET_TARGETS, TRAINING_PARTS, canonicalExerciseId, exerciseCategories, exerciseEquipment, exerciseMuscles, findExercise } from "./catalog.js";
+import { EXERCISES, FILTERS, MUSCLES, PICKER_PARTS, PRESETS, SET_TARGETS, TRAINING_PARTS, canonicalExerciseId, exerciseCategories, exerciseEquipment, exerciseMuscles, findExercise, inferEquipment } from "./catalog.js";
 import {
   DEFAULT_SETTINGS,
   addDays,
@@ -1300,7 +1300,7 @@ async function onClick(event) {
     const name = document.querySelector("#custom-name")?.value.trim();
     const muscle = document.querySelector("#custom-muscle")?.value || "其他";
     if (!name) return;
-    const item = { id: `custom-${uid()}`, name, muscle, muscles: [muscle], equipment: [] };
+    const item = { id: `custom-${uid()}`, name, muscle, muscles: [muscle], equipment: inferEquipment(name) };
     await put("customExercises", item);
     state.customExercises.push(item);
     await addExerciseToTarget(item.id);

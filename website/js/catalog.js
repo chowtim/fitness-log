@@ -201,7 +201,7 @@ export const EXERCISES = [
   {"id": "ex-177", "name": "啞鈴側平舉", "muscle": "肩部", "muscles": ["肩部"], "equipment": ["啞鈴"]},
   {"id": "ex-178", "name": "滑輪反向飛鳥", "muscle": "肩部", "muscles": ["肩部"], "equipment": ["器械"]},
   {"id": "ex-179", "name": "肩推機", "muscle": "肩部", "muscles": ["肩部"], "equipment": ["器械"]},
-  {"id": "ex-180", "name": "羽球", "muscle": "其他", "muscles": ["其他"], "equipment": ["徒手訓練"]},
+  {"id": "ex-180", "name": "羽球", "muscle": "其他", "muscles": ["其他"], "equipment": ["器械"]},
   {"id": "ex-181", "name": "反向槓鈴前平舉", "muscle": "肩部", "muscles": ["肩部"], "equipment": ["槓鈴"]},
   {"id": "ex-182", "name": "悍馬式肩推", "muscle": "肩部", "muscles": ["肩部"], "equipment": ["器械"]},
   {"id": "ex-183", "name": "啞鈴肩推", "muscle": "肩部", "muscles": ["肩部"], "equipment": ["啞鈴"]},
@@ -1177,11 +1177,18 @@ export function exerciseMuscles(item) {
   return [...new Set(raw.flatMap((muscle) => LEGACY_MUSCLES[muscle] || [muscle]))];
 }
 
+const SECOND_LAYER = ["器械", "徒手訓練", "啞鈴", "槓鈴"];
+const LEGACY_EQUIPMENT = {
+  "滑輪機": "器械",
+  "機械式": "器械",
+  "史密斯機器": "器械",
+  "有氧運動": "徒手訓練",
+};
+
 export function inferEquipment(name) {
   const text = String(name || "");
-  const tags = [];
-  if (text.includes("啞鈴")) tags.push("啞鈴");
-  if (text.includes("槓鈴") || text.includes("W槓") || text.includes("W 槓")) tags.push("槓鈴");
+  if (text.includes("啞鈴") || text.includes("壺鈴")) return ["啞鈴"];
+  if (text.includes("槓鈴") || text.includes("W槓") || text.includes("W 槓") || text.includes("槓片")) return ["槓鈴"];
   if (
     text.includes("史密斯")
     || text.includes("滑輪")
@@ -1189,14 +1196,24 @@ export function inferEquipment(name) {
     || text.includes("繩索")
     || text.includes("機械")
     || text.includes("器械")
+    || text.includes("TRX")
+    || text.includes("ＴＲＸ")
+    || text.includes("彈力帶")
+    || text.includes("滾筒")
+    || text.includes("按摩球")
+    || text.includes("羽球")
+    || text.includes("球拍")
     || (text.includes("機") && !text.includes("轟炸機"))
-  ) tags.push("器械");
-  if (text.includes("徒手")) tags.push("徒手訓練");
-  return tags;
+  ) return ["器械"];
+  return ["徒手訓練"];
 }
 
 export function exerciseEquipment(item) {
-  if (Array.isArray(item?.equipment) && item.equipment.length) return item.equipment;
+  const stored = Array.isArray(item?.equipment) ? item.equipment : [];
+  const mapped = stored
+    .map((tag) => (SECOND_LAYER.includes(tag) ? tag : LEGACY_EQUIPMENT[tag]))
+    .filter(Boolean);
+  if (mapped.length) return [mapped[0]];
   return inferEquipment(item?.name);
 }
 
