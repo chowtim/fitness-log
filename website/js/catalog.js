@@ -1,5 +1,5 @@
 export const MUSCLES = ["胸部", "背部", "肩部", "臀部", "股四頭肌", "腿後肌群", "二頭肌", "三頭肌", "前臂", "腹肌", "下背", "臀部外側", "大腿內側", "小腿", "上斜方肌", "其他"];
-export const FILTERS = ["運動器材", "運動地點", "徒手訓練", "啞鈴", "槓鈴", "機械式", "滑輪機", "史密斯機器", "有氧運動"];
+export const FILTERS = ["運動器材", "運動地點", "徒手訓練", "啞鈴", "槓鈴", "機械式", "滑輪機", "史密斯機器", "有氧運動", "爆發力", "核心", "伸展", "有氧"];
 
 export const SET_TARGETS = {
   "肩部": 10,
@@ -1191,6 +1191,59 @@ export function inferEquipment(name) {
 export function exerciseEquipment(item) {
   if (Array.isArray(item?.equipment) && item.equipment.length) return item.equipment;
   return inferEquipment(item?.name);
+}
+
+export const EXERCISE_CATEGORIES = {
+  "爆發力": [
+    "ex-042", "ex-070", "ex-236", "ex-238", "ex-241", "ex-243", "ex-316", "ex-319",
+    "ex-337", "ex-341", "ex-342", "ex-347", "ex-355", "ex-360", "ex-361", "ex-371",
+    "burpee",
+  ],
+  "核心": [
+    "ex-253", "ex-254", "ex-257", "ex-266", "ex-267", "ex-339", "ex-346", "ex-478",
+    "ex-479", "ex-480", "ex-481", "ex-482", "ex-483", "ex-484", "ex-485", "ex-486",
+    "ex-487", "ex-488", "ex-489", "ex-490", "ex-491", "ex-492", "ex-493", "ex-494",
+    "ex-495", "ex-496", "ex-497", "ex-498", "ex-499", "ex-500", "ex-501", "ex-502",
+    "ex-503", "ex-504", "ex-505", "ex-506", "ex-507", "ex-508", "ex-509", "ex-510",
+    "ex-511", "ex-512", "ex-513", "ex-514", "ex-515", "ex-516", "ex-517", "ex-518",
+    "ex-520", "ex-521", "ex-522", "ex-524",
+  ],
+  "伸展": [
+    "ex-016", "ex-017", "ex-039", "ex-052", "ex-063", "ex-082", "ex-088", "ex-089",
+    "ex-110", "ex-128", "ex-137", "ex-141", "ex-151", "ex-155", "ex-157", "ex-173",
+    "ex-174", "ex-175", "ex-200", "ex-217", "ex-237", "ex-240", "ex-244", "ex-245",
+    "ex-246", "ex-248", "ex-253", "ex-256", "ex-288", "ex-291", "ex-296", "ex-350",
+    "ex-365", "ex-380", "ex-381", "ex-382", "ex-383", "ex-384", "ex-386", "ex-393",
+    "ex-397", "ex-398", "ex-417", "ex-437", "ex-445", "ex-472", "ex-509", "ex-519",
+    "ex-523", "ex-525", "ex-526", "ex-529", "ex-530", "ex-531", "ex-532", "ex-536",
+    "ex-539", "ex-541", "ex-542", "ex-544", "ex-547", "ex-548", "ex-549", "ex-556",
+    "ex-558", "ex-562",
+  ],
+  "有氧": [
+    "ex-079", "ex-080", "ex-135", "ex-143", "ex-156", "ex-232", "ex-281", "ex-289",
+    "ex-290", "ex-300", "ex-302", "ex-329", "ex-340", "ex-345", "ex-356", "ex-366",
+    "ex-368", "ex-374", "ex-378", "ex-379", "ex-387", "ex-543", "ex-559", "ex-564",
+    "ex-565", "ex-566", "ex-567", "ex-570", "ex-573", "ex-574", "ex-575", "ex-584",
+    "ex-595",
+  ],
+};
+
+const CATEGORY_BY_ID = (() => {
+  const map = new Map();
+  for (const [category, ids] of Object.entries(EXERCISE_CATEGORIES)) {
+    for (const id of ids) {
+      const list = map.get(id) || [];
+      list.push(category);
+      map.set(id, list);
+    }
+  }
+  return map;
+})();
+
+export function exerciseCategories(item) {
+  if (!item) return [];
+  if (Array.isArray(item.categories) && item.categories.length) return item.categories;
+  return CATEGORY_BY_ID.get(item.id) || [];
 }
 
 export function canonicalExerciseId(id) {

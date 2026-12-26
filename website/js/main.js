@@ -1,4 +1,4 @@
-import { EXERCISES, FILTERS, MUSCLES, PRESETS, SET_TARGETS, canonicalExerciseId, exerciseEquipment, exerciseMuscles, findExercise } from "./catalog.js";
+import { EXERCISES, FILTERS, MUSCLES, PRESETS, SET_TARGETS, canonicalExerciseId, exerciseCategories, exerciseEquipment, exerciseMuscles, findExercise } from "./catalog.js";
 import {
   DEFAULT_SETTINGS,
   addDays,
@@ -16,6 +16,7 @@ import {
   formatWeight,
   inRange,
   inputWeight,
+  isBackupPayload,
   kgToDisplay,
   periodWindow,
   recoveryColor,
@@ -34,6 +35,7 @@ const screen = document.querySelector("#screen");
 const tabs = document.querySelector("#tabs");
 const restBox = document.querySelector("#rest");
 let renderedNav = "";
+let pickerComposing = false;
 
 const state = {
   tab: "workout",
@@ -421,18 +423,62 @@ function matchesFilter(item, filter) {
   const tags = exerciseEquipment(item);
   if (filter === "運動器材") return tags.length > 0;
   if (filter === "運動地點") return tags.length === 0;
-  return tags.includes(filter);
+  if (tags.includes(filter)) return true;
+  return exerciseCategories(item).includes(filter);
 }
 
-function renderPicker() {
-  const query = state.picker.query.trim();
-  const list = allExercises().filter((item) => {
+function pickerQuery() {
+  return state.picker.query.trim();
+}
+
+function filteredPickerExercises() {
+  const query = pickerQuery();
+  return allExercises().filter((item) => {
     const muscles = muscleList(item);
     const muscleOk = query ? true : muscles.includes(state.picker.muscle) || item.muscle === state.picker.muscle;
     const queryOk = !query || item.name.includes(query);
     const filterOk = query ? true : matchesFilter(item, state.picker.filter);
     return muscleOk && queryOk && filterOk;
   });
+}
+
+function pickerListHtml(list) {
+  return list.length ? list.map((item) => `
+        <button class="list-btn" data-action="pick-exercise" data-id="${item.id}" data-testid="exercise-${item.id}">
+          <span class="row" style="justify-content:flex-start;">
+            <span class="badge">${silhouette(muscleList(item)[0] || item.muscle)}</span>
+            <span>
+              <strong>${escapeHtml(item.name)}</strong>
+              <div class="small muted">${escapeHtml(muscleList(item).join("、") || item.muscle || "")}</div>
+            </span>
+          </span>
+        </button>
+      `).join("") : `<div class="empty">找不到這個動作。</div>`;
+}
+
+function refreshPickerResults() {
+  if (state.screen !== "picker") return;
+  const query = pickerQuery();
+  const label = document.querySelector(".chip-label");
+  if (label) label.textContent = query ? "肌肉部位" : "肌肉部位 1";
+  for (const button of document.querySelectorAll("[data-testid=muscle-chips] .chip")) {
+    button.classList.toggle("active", !query && state.picker.muscle === button.dataset.muscle);
+  }
+  for (const button of document.querySelectorAll("[data-testid=filter-chips] .chip")) {
+    button.classList.toggle("active", !query && state.picker.filter === button.dataset.filter);
+  }
+  const listNode = document.querySelector("[data-testid=exercise-list]");
+  if (listNode) listNode.innerHTML = pickerListHtml(filteredPickerExercises());
+}
+
+function applyPickerSearch(value) {
+  state.picker.query = value;
+  refreshPickerResults();
+}
+
+function renderPicker() {
+  const query = pickerQuery();
+  const list = filteredPickerExercises();
   return `
     <div class="top">
       <button class="back" data-action="close-picker">返回</button>
@@ -441,7 +487,7 @@ function renderPicker() {
     </div>
     <div class="field">
       <label for="exercise-search">搜尋動作名稱</label>
-      <input id="exercise-search" data-testid="exercise-search" value="${escapeHtml(state.picker.query)}" placeholder="例如：深蹲">
+      <input id="exercise-search" data-testid="exercise-search" value="${escapeHtml(state.picker.query)}" placeholder="例如：深蹲" autocomplete="off" autocapitalize="off" spellcheck="false">
     </div>
     <div class="chip-label">肌肉部位 ${query ? "" : "1"}</div>
     <div class="chips" data-testid="muscle-chips" style="margin-top:6px;">
@@ -455,17 +501,7 @@ function renderPicker() {
       `).join("")}
     </div>
     <div class="card" data-testid="exercise-list">
-      ${list.length ? list.map((item) => `
-        <button class="list-btn" data-action="pick-exercise" data-id="${item.id}" data-testid="exercise-${item.id}">
-          <span class="row" style="justify-content:flex-start;">
-            <span class="badge">${silhouette(muscleList(item)[0] || item.muscle)}</span>
-            <span>
-              <strong>${escapeHtml(item.name)}</strong>
-              <div class="small muted">${escapeHtml(muscleList(item).join("、") || item.muscle || "")}</div>
-            </span>
-          </span>
-        </button>
-      `).join("") : `<div class="empty">找不到這個動作。</div>`}
+      ${pickerListHtml(list)}
     </div>
     <div class="card stack">
       <h3>自訂動作</h3>
@@ -1544,14 +1580,8 @@ async function onClick(event) {
 async function onInput(event) {
   const target = event.target;
   if (target.id === "exercise-search") {
-    state.picker.query = target.value;
-    const cursor = target.selectionStart;
-    render();
-    const input = document.querySelector("#exercise-search");
-    if (input) {
-      input.focus();
-      input.setSelectionRange(cursor, cursor);
-    }
+    if (event.isComposing || pickerComposing) return;
+    applyPickerSearch(target.value);
     return;
   }
   if (target.id === "session-name" && state.session) {
@@ -1590,6 +1620,16 @@ async function onInput(event) {
     await persistSession();
     updateSessionStats();
   }
+}
+
+function onCompositionStart(event) {
+  if (event.target.id === "exercise-search") pickerComposing = true;
+}
+
+function onCompositionEnd(event) {
+  if (event.target.id !== "exercise-search") return;
+  pickerComposing = false;
+  applyPickerSearch(event.target.value);
 }
 
 async function onChange(event) {
@@ -1688,6 +1728,8 @@ async function boot() {
   document.querySelector("#app").addEventListener("input", (event) => {
     onInput(event).catch((error) => console.error(error));
   });
+  document.querySelector("#app").addEventListener("compositionstart", onCompositionStart);
+  document.querySelector("#app").addEventListener("compositionend", onCompositionEnd);
   document.querySelector("#app").addEventListener("change", (event) => {
     onChange(event).catch((error) => console.error(error));
   });
