@@ -1,4 +1,4 @@
-const CACHE = "jianshen-v10";
+const CACHE = "jianshen-v11";
 const FILES = [
   "./",
   "./index.html",
