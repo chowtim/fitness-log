@@ -1,9 +1,10 @@
-const CACHE = "jianshen-v13";
+const CACHE = "jianshen-v14";
 const FILES = [
   "./",
   "./index.html",
   "./css/app.css",
   "./js/main.js",
+  "./js/figure.js",
   "./js/store.js",
   "./js/logic.js",
   "./js/catalog.js",

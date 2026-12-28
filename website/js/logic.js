@@ -152,9 +152,17 @@ export function recoveryPercent(lastISO, today = todayISO()) {
 }
 
 export function recoveryColor(percent) {
-  if (percent >= 80) return "#34d399";
+  if (percent >= 80) return "#22c55e";
   if (percent >= 40) return "#fbbf24";
-  return "#f87171";
+  return "#f472b6";
+}
+
+export function recoveryAgoLabel(lastISO, today = todayISO()) {
+  if (!lastISO) return "";
+  const days = Math.max(0, daysBetween(lastISO, today));
+  if (days === 0) return "今天";
+  if (days === 1) return "昨天";
+  return `${days}天前`;
 }
 
 export function inRange(iso, start, end) {
