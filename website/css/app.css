@@ -23,6 +23,7 @@ html, body {
   background: #05070b;
   color: var(--text);
   font-family: "PingFang HK", "Noto Sans TC", "Hiragino Sans", system-ui, sans-serif;
+  touch-action: manipulation;
 }
 
 body {
