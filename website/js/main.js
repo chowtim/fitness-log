@@ -19,6 +19,7 @@ import {
   isBackupPayload,
   kgToDisplay,
   periodWindow,
+  recoveryAgoLabel,
   recoveryColor,
   recoveryPercent,
   todayISO,
@@ -30,6 +31,7 @@ import {
   workoutVolumeKg,
 } from "./logic.js";
 import { getAll, getOne, put, remove, replaceAll } from "./store.js";
+import { RECOVERY_LABELS, bodyFigure } from "./figure.js";
 
 const screen = document.querySelector("#screen");
 const tabs = document.querySelector("#tabs");
@@ -308,7 +310,7 @@ function workoutCard(workout) {
 function homeSummaryCards() {
   const days = weekVolumeDays(state.selectedDate);
   const max = Math.max(1, ...days.map((item) => item.volume));
-  const recovery = recoveryMap(state.selectedDate);
+  const recovery = recoveryMap(todayISO());
   const ranked = Object.entries(recovery).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0], "zh-Hant"));
   const trained = ranked.filter(([, percent]) => percent < 100);
   const shown = (trained.length ? trained : [["肩部", recovery["肩部"]], ["胸部", recovery["胸部"]], ["背部", recovery["背部"]]]).slice(0, 3);
@@ -663,45 +665,15 @@ function durationIn(start, end) {
   return workoutsIn(start, end).reduce((sum, item) => sum + (Number(item.durationSeconds) || 0), 0);
 }
 
-function bodyFigure(side, recovery) {
-  const fill = (muscle) => recoveryColor(recovery[muscle] ?? 100);
-  if (side === "back") {
-    return `
-      <svg class="body-figure" viewBox="0 0 160 260" role="img" aria-label="背面恢復圖">
-        <circle cx="80" cy="26" r="14" fill="#4b5568"/>
-        <rect x="73" y="40" width="14" height="12" rx="4" fill="#4b5568"/>
-        <path d="M52 56c8-8 48-8 56 0l8 22-16 8H60L44 78z" fill="${fill("上斜方肌")}"/>
-        <path d="M58 86h44v46H58z" fill="${fill("背部")}"/>
-        <path d="M36 70c-8 8-10 28-8 52h14c0-22 2-38 8-48z" fill="${fill("三頭肌")}"/>
-        <path d="M124 70c8 8 10 28 8 52h-14c0-22-2-38-8-48z" fill="${fill("三頭肌")}"/>
-        <path d="M62 132h36v18H62z" fill="${fill("下背")}"/>
-        <path d="M54 150h52v26H54z" fill="${fill("臀部")}"/>
-        <path d="M42 154h14v22H42z" fill="${fill("臀部外側")}"/>
-        <path d="M104 154h14v22h-14z" fill="${fill("臀部外側")}"/>
-        <path d="M56 176h22v42H56z" fill="${fill("腿後肌群")}"/>
-        <path d="M82 176h22v42H82z" fill="${fill("腿後肌群")}"/>
-        <path d="M58 218h18v28H58z" fill="${fill("小腿")}"/>
-        <path d="M84 218h18v28H84z" fill="${fill("小腿")}"/>
-      </svg>`;
-  }
+function recoveryLabel(muscle, recovery, last, today, align) {
+  const percent = recovery[muscle] ?? 100;
+  const ago = recoveryAgoLabel(last[muscle], today);
   return `
-    <svg class="body-figure" viewBox="0 0 160 260" role="img" aria-label="正面恢復圖">
-      <circle cx="80" cy="26" r="14" fill="#4b5568"/>
-      <rect x="73" y="40" width="14" height="12" rx="4" fill="#4b5568"/>
-      <path d="M48 56h22v16H48z" fill="${fill("肩部")}"/>
-      <path d="M90 56h22v16H90z" fill="${fill("肩部")}"/>
-      <path d="M56 72h48v32H56z" fill="${fill("胸部")}"/>
-      <path d="M36 70c-8 8-10 26-8 48h14c0-20 2-34 8-44z" fill="${fill("二頭肌")}"/>
-      <path d="M124 70c8 8 10 26 8 48h-14c0-20-2-34-8-44z" fill="${fill("二頭肌")}"/>
-      <path d="M30 118h14v30H30z" fill="${fill("前臂")}"/>
-      <path d="M116 118h14v30h-14z" fill="${fill("前臂")}"/>
-      <path d="M62 104h36v42H62z" fill="${fill("腹肌")}"/>
-      <path d="M56 148h22v48H56z" fill="${fill("股四頭肌")}"/>
-      <path d="M82 148h22v48H82z" fill="${fill("股四頭肌")}"/>
-      <path d="M72 156h16v36H72z" fill="${fill("大腿內側")}"/>
-      <path d="M58 196h18v30H58z" fill="${fill("小腿")}"/>
-      <path d="M84 196h18v30H84z" fill="${fill("小腿")}"/>
-    </svg>`;
+    <div class="recovery-label ${align}">
+      <div class="name">${escapeHtml(muscle)}</div>
+      <strong style="color:${recoveryColor(percent)}">${percent}%</strong>
+      ${ago ? `<div class="ago">${escapeHtml(ago)}</div>` : ""}
+    </div>`;
 }
 
 function renderAnalysis() {
@@ -721,7 +693,9 @@ function renderAnalysis() {
   const max = Math.max(1, ...buckets.map((item) => item.volume));
   const muscles = muscleVolumeMap(workouts);
   const muscleMax = Math.max(1, ...Object.values(muscles), 1);
-  const recovery = recoveryMap(todayISO());
+  const recoveryToday = todayISO();
+  const recovery = recoveryMap(recoveryToday);
+  const lastTrained = lastTrainedByMuscle();
   const setCounts = muscleSetMap(workouts);
   const strength = improvedStrength(workouts, previousWorkouts);
   const thisWeek = weekDates(todayISO());
@@ -730,9 +704,6 @@ function renderAnalysis() {
   const lastDuration = durationIn(lastWeek[0], lastWeek[6]);
   const durationChange = lastDuration ? Math.round(((thisDuration - lastDuration) / lastDuration) * 100) : null;
   const durationMax = Math.max(1, thisDuration, lastDuration);
-  const frontMuscles = ["肩部", "胸部", "二頭肌"];
-  const backMuscles = ["上斜方肌", "背部", "三頭肌"];
-  const sideMuscles = state.recoverySide === "back" ? backMuscles : frontMuscles;
 
   return `
     <div class="top"><h1>分析</h1></div>
@@ -777,21 +748,20 @@ function renderAnalysis() {
     </div>
     <div class="card" data-testid="recovery-block">
       <h3>從已恢復的肌群開始訓練吧！</h3>
-      <p class="small muted" style="margin:8px 0;">什麼是肌肉恢復度？依距離上次訓練的日數估算，兩天後視為完全恢復。</p>
-      <div class="seg" style="margin:10px 0;">
-        <button class="btn ${state.recoverySide === "front" ? "active" : ""}" data-action="recovery-side" data-side="front">正面</button>
-        <button class="btn ${state.recoverySide === "back" ? "active" : ""}" data-action="recovery-side" data-side="back">背面</button>
+      <p class="small muted recovery-help">什麼是肌肉恢復度？</p>
+      <p class="small muted" style="margin:4px 0 0;">依距離上次訓練的日數估算，兩天後視為完全恢復。</p>
+      <div class="recovery-seg" style="margin:12px 0 8px;">
+        <button class="${state.recoverySide === "front" ? "active" : ""}" data-action="recovery-side" data-side="front">正面</button>
+        <button class="${state.recoverySide === "back" ? "active" : ""}" data-action="recovery-side" data-side="back">背面</button>
       </div>
       <div class="recovery-map">
         <div class="recovery-side">
-          ${sideMuscles.map((muscle) => `
-            <div>
-              <div class="small">${muscle}</div>
-              <strong style="color:${recoveryColor(recovery[muscle])}">${recovery[muscle]}%</strong>
-            </div>
-          `).join("")}
+          ${RECOVERY_LABELS.left.map((muscle) => recoveryLabel(muscle, recovery, lastTrained, recoveryToday, "left")).join("")}
         </div>
-        ${bodyFigure(state.recoverySide, recovery)}
+        ${bodyFigure(state.recoverySide, recovery, recoveryColor)}
+        <div class="recovery-side">
+          ${RECOVERY_LABELS.right.map((muscle) => recoveryLabel(muscle, recovery, lastTrained, recoveryToday, "right")).join("")}
+        </div>
       </div>
     </div>
     <div class="card" data-testid="set-targets">
