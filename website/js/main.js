@@ -310,7 +310,7 @@ function workoutCard(workout) {
 function homeSummaryCards() {
   const days = weekVolumeDays(state.selectedDate);
   const max = Math.max(1, ...days.map((item) => item.volume));
-  const recovery = recoveryMap(state.selectedDate);
+  const recovery = recoveryMap(todayISO());
   const ranked = Object.entries(recovery).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0], "zh-Hant"));
   const trained = ranked.filter(([, percent]) => percent < 100);
   const shown = (trained.length ? trained : [["肩部", recovery["肩部"]], ["胸部", recovery["胸部"]], ["背部", recovery["背部"]]]).slice(0, 3);
